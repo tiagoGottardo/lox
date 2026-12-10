@@ -3,6 +3,10 @@ use std::env::args;
 use std::fs;
 use std::io::{self, Write};
 
+use crate::scanner::Scanner;
+
+mod scanner;
+
 fn main() -> std::process::ExitCode {
     match cli() {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -52,7 +56,11 @@ fn run_repl() -> Result<(), LoxError> {
 }
 
 fn run(input: String) -> Result<String, LoxError> {
-    todo!();
+    let mut scanner = Scanner::new(&input);
+
+    let tokens = scanner.scan_tokens()?;
+
+    Ok(format!("{:#?}", tokens))
 }
 
 #[derive(Debug)]
