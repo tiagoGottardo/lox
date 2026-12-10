@@ -9,7 +9,7 @@ pub struct Scanner<'a> {
 }
 
 #[derive(Debug)]
-pub enum Token {
+pub enum TokenKind {
     LeftParen,
     RightParen,
     LeftBrace,
@@ -29,10 +29,10 @@ pub enum Token {
     GreaterEqual,
     Less,
     LessEqual,
-    Identifier(String),
-    String(String),
-    Number(f64),
-    Bool(bool),
+    Identifier,
+    String,
+    Number,
+    Bool,
     And,
     Class,
     Else,
@@ -47,10 +47,25 @@ pub enum Token {
     This,
     Var,
     While,
-
     Eof,
     Nothing,
     // TODO: Create // and /* comments
+}
+
+#[derive(Debug)]
+pub enum Literal {
+    String(String),
+    Number(f64),
+    Bool(bool),
+}
+
+#[derive(Debug)]
+pub struct Token {
+    kind: TokenKind,
+    lexeme: String,
+    literal: Option<Literal>,
+    line: usize,
+    pos: usize,
 }
 
 const EOF: char = '\0';
@@ -61,6 +76,16 @@ impl<'a> Scanner<'a> {
             chars: source.chars(),
             line: 1,
             pos: 1,
+        }
+    }
+
+    fn new_token(&self, kind: TokenKind, lexeme: &str, literal: Option<Literal>) -> Token {
+        Token {
+            kind,
+            lexeme: lexeme.to_owned(),
+            literal,
+            line: self.line,
+            pos: self.pos,
         }
     }
 
@@ -83,56 +108,49 @@ impl<'a> Scanner<'a> {
     }
 
     fn advance_token(&mut self) -> Result<Token, LoxError> {
-        let (token, chars_scanned) = match self.first() {
-            '(' => (Token::LeftParen, 1),
-            ')' => (Token::RightParen, 1),
-            '{' => (Token::LeftBrace, 1),
-            '}' => (Token::RightBrace, 1),
-            ',' => (Token::Comma, 1),
+        let token = match self.first() {
+            '(' => self.new_token(TokenKind::LeftParen, "(", None),
+            ')' => self.new_token(TokenKind::RightParen, ")", None),
+            '{' => self.new_token(TokenKind::LeftBrace, "{", None),
+            '}' => self.new_token(TokenKind::RightBrace, "}", None),
+            ',' => self.new_token(TokenKind::Comma, ",", None),
             '-' if let '.' | '0'..='9' = self.second() => self.scan_number()?,
             '.' if let '0'..='9' = self.second() => self.scan_number()?,
             '0'..='9' => self.scan_number()?,
             '"' => self.scan_string()?,
-            '.' => (Token::Dot, 1),
-            '-' => (Token::Minus, 1),
-            '+' => (Token::Plus, 1),
-            ';' => (Token::Semicolon, 1),
-            '/' => (Token::Slash, 1),
-            '*' => (Token::Star, 1),
-            '!' if self.starts_with("!=") => (Token::BangEqual, 2),
-            '!' => (Token::Bang, 1),
-            '=' if self.starts_with("==") => (Token::EqualEqual, 2),
-            '=' => (Token::Equal, 1),
-            '>' if self.starts_with(">=") => (Token::GreaterEqual, 2),
-            '>' => (Token::Greater, 1),
-            '<' if self.starts_with("<=") => (Token::LessEqual, 2),
-            '<' => (Token::Less, 1),
-            'a' if self.starts_with("and ") => (Token::And, 3),
-            'e' if self.starts_with("else ") => (Token::Else, 4),
-            'f' if self.starts_with("fun ") => (Token::Fun, 3),
-            'f' if self.starts_with("for ") => (Token::For, 3),
-            'c' if self.starts_with("class ") => (Token::Class, 5),
-            'i' if self.starts_with("if ") => (Token::If, 2),
-            'o' if self.starts_with("or ") => (Token::Or, 2),
-            'p' if self.starts_with("print ") => (Token::Print, 5),
-            'r' if self.starts_with("return ") => (Token::Return, 6),
-            'v' if self.starts_with("var ") => (Token::Var, 3),
-            'w' if self.starts_with("while ") => (Token::While, 5),
-            '_' | 'a'..='z' | 'A'..='Z' => match self.scan_identifier()? {
-                (Token::Identifier(name), n) if name == "false" => (Token::Bool(false), n),
-                (Token::Identifier(name), n) if name == "nil" => (Token::Nil, n),
-                (Token::Identifier(name), n) if name == "super" => (Token::Super, n),
-                (Token::Identifier(name), n) if name == "this" => (Token::This, n),
-                (Token::Identifier(name), n) if name == "true" => (Token::Bool(true), n),
-                token => token,
-            },
-            ' ' => (Token::Nothing, 1),
+            '.' => self.new_token(TokenKind::Dot, ".", None),
+            '-' => self.new_token(TokenKind::Minus, "-", None),
+            '+' => self.new_token(TokenKind::Plus, "+", None),
+            ';' => self.new_token(TokenKind::Semicolon, ";", None),
+            '/' => self.new_token(TokenKind::Slash, "/", None),
+            '*' => self.new_token(TokenKind::Star, "*", None),
+            '!' if self.starts_with("!=") => self.new_token(TokenKind::BangEqual, "!=", None),
+            '!' => self.new_token(TokenKind::Bang, "!", None),
+            '=' if self.starts_with("==") => self.new_token(TokenKind::EqualEqual, "==", None),
+            '=' => self.new_token(TokenKind::Equal, "=", None),
+            '>' if self.starts_with(">=") => self.new_token(TokenKind::GreaterEqual, ">=", None),
+            '>' => self.new_token(TokenKind::Greater, ">", None),
+            '<' if self.starts_with("<=") => self.new_token(TokenKind::LessEqual, "<=", None),
+            '<' => self.new_token(TokenKind::Less, "<", None),
+            'a' if self.starts_with("and ") => self.new_token(TokenKind::And, "and", None),
+            'e' if self.starts_with("else ") => self.new_token(TokenKind::Else, "else", None),
+            'f' if self.starts_with("fun ") => self.new_token(TokenKind::Fun, "fun", None),
+            'f' if self.starts_with("for ") => self.new_token(TokenKind::For, "for", None),
+            'c' if self.starts_with("class ") => self.new_token(TokenKind::Class, "class", None),
+            'i' if self.starts_with("if ") => self.new_token(TokenKind::If, "if", None),
+            'o' if self.starts_with("or ") => self.new_token(TokenKind::Or, "or", None),
+            'p' if self.starts_with("print ") => self.new_token(TokenKind::Print, "print", None),
+            'r' if self.starts_with("return ") => self.new_token(TokenKind::Return, "return", None),
+            'v' if self.starts_with("var ") => self.new_token(TokenKind::Var, "var", None),
+            'w' if self.starts_with("while ") => self.new_token(TokenKind::While, "while", None),
+            '_' | 'a'..='z' | 'A'..='Z' => self.scan_identifier()?,
+            ' ' => self.new_token(TokenKind::Nothing, " ", None),
             '\n' => {
                 self.line += 1;
                 self.pos = 0;
-                (Token::Nothing, 1)
+                self.new_token(TokenKind::Nothing, "\n", None)
             }
-            '\0' => (Token::Eof, 0),
+            '\0' => self.new_token(TokenKind::Eof, "\0", None),
             u => {
                 return Err(LoxError::Syntax(
                     self.line,
@@ -142,8 +160,8 @@ impl<'a> Scanner<'a> {
             }
         };
 
-        self.skip(chars_scanned);
-        self.pos += chars_scanned;
+        self.skip(token.lexeme.len());
+        self.pos += token.lexeme.len();
 
         Ok(token)
     }
@@ -153,9 +171,9 @@ impl<'a> Scanner<'a> {
 
         loop {
             match self.advance_token()? {
-                Token::Nothing => {}
-                Token::Eof => {
-                    result.push(Token::Eof);
+                token if let TokenKind::Nothing = token.kind => {}
+                token if let TokenKind::Eof = token.kind => {
+                    result.push(token);
                     break;
                 }
                 token => result.push(token),
@@ -165,7 +183,7 @@ impl<'a> Scanner<'a> {
         Ok(result)
     }
 
-    fn scan_number(&mut self) -> Result<(Token, usize), LoxError> {
+    fn scan_number(&mut self) -> Result<Token, LoxError> {
         let mut result = String::new();
 
         let mut chars = self.chars.clone();
@@ -191,19 +209,22 @@ impl<'a> Scanner<'a> {
             }
         }
 
-        Ok((
-            Token::Number(result.parse::<f64>().map_err(|_| {
-                LoxError::Syntax(
-                    self.line,
-                    self.pos,
-                    format!("'{result}' is not a valid number!"),
-                )
-            })?),
-            result.len(),
+        let number = result.parse::<f64>().map_err(|_| {
+            LoxError::Syntax(
+                self.line,
+                self.pos,
+                format!("'{result}' is not a valid number!"),
+            )
+        })?;
+
+        Ok(self.new_token(
+            TokenKind::Number,
+            result.as_str(),
+            Some(Literal::Number(number)),
         ))
     }
 
-    fn scan_string(&mut self) -> Result<(Token, usize), LoxError> {
+    fn scan_string(&mut self) -> Result<Token, LoxError> {
         let mut result = String::new();
 
         let mut chars = self.chars.clone();
@@ -219,8 +240,11 @@ impl<'a> Scanner<'a> {
         loop {
             match chars.next() {
                 Some('"') => {
-                    let len = result.len() + 2;
-                    return Ok((Token::String(result), len));
+                    return Ok(self.new_token(
+                        TokenKind::String,
+                        format!("\"{result}\"").as_str(),
+                        Some(Literal::String(result)),
+                    ));
                 }
                 Some(c) => result.push(c),
                 None => {
@@ -234,7 +258,7 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    fn scan_identifier(&mut self) -> Result<(Token, usize), LoxError> {
+    fn scan_identifier(&mut self) -> Result<Token, LoxError> {
         let mut result = String::new();
         let mut chars = self.chars.clone();
 
@@ -252,9 +276,14 @@ impl<'a> Scanner<'a> {
             result.push(c);
         }
 
-        let len = result.len();
-
-        Ok((Token::Identifier(result), len))
+        Ok(match result.as_str() {
+            "false" => self.new_token(TokenKind::Bool, &result, Some(Literal::Bool(false))),
+            "true" => self.new_token(TokenKind::Bool, &result, Some(Literal::Bool(true))),
+            "nil" => self.new_token(TokenKind::Nil, &result, None),
+            "super" => self.new_token(TokenKind::Super, &result, None),
+            "this" => self.new_token(TokenKind::This, &result, None),
+            _ => self.new_token(TokenKind::Identifier, &result, None),
+        })
     }
 }
 
@@ -267,30 +296,35 @@ mod tests {
     fn scan_number() {
         let mut scanner = Scanner::new("2");
 
-        let (number, size) = scanner.scan_number().unwrap();
+        let token = scanner.scan_number().unwrap();
 
-        assert_matches!(number, Token::Number(2f64));
-        assert_eq!(size, 1);
+        assert_matches!(token.kind, TokenKind::Number);
+        assert_matches!(token.literal, Some(Literal::Number(2f64)));
     }
 
     #[test]
     fn scan_assignment() {
         let mut scanner = Scanner::new("var variable = 2 + 3;");
 
-        let tokens = scanner.scan_tokens().unwrap();
+        let tokens = scanner
+            .scan_tokens()
+            .unwrap()
+            .into_iter()
+            .map(|token| token.kind)
+            .collect::<Vec<TokenKind>>();
 
         assert_matches!(
             tokens.as_slice(),
             [
-                Token::Var,
-                Token::Identifier(id),
-                Token::Equal,
-                Token::Number(2f64),
-                Token::Plus,
-                Token::Number(3f64),
-                Token::Semicolon,
-                Token::Eof,
-            ] if id == "variable"
+                TokenKind::Var,
+                TokenKind::Identifier,
+                TokenKind::Equal,
+                TokenKind::Number,
+                TokenKind::Plus,
+                TokenKind::Number,
+                TokenKind::Semicolon,
+                TokenKind::Eof,
+            ]
         );
     }
 }

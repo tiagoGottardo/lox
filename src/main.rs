@@ -5,6 +5,7 @@ use std::io::{self, Write};
 
 use crate::scanner::Scanner;
 
+mod parser;
 mod scanner;
 
 fn main() -> std::process::ExitCode {
