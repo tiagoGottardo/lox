@@ -3,6 +3,7 @@ use std::env::args;
 use std::fs;
 use std::io::{self, Write};
 
+use crate::parser::Parser;
 use crate::scanner::Scanner;
 
 mod parser;
@@ -39,9 +40,9 @@ fn run_file(file_path: &str) -> Result<(), LoxError> {
 fn run_repl() -> Result<(), LoxError> {
     println!("Lox Interpreter Repl\n");
 
-    let mut line = String::new();
-
     loop {
+        let mut line = String::new();
+
         print!("> ");
         io::stdout().flush()?;
 
@@ -61,7 +62,13 @@ fn run(input: String) -> Result<String, LoxError> {
 
     let tokens = scanner.scan_tokens()?;
 
-    Ok(format!("{:#?}", tokens))
+    // println!("{:#?}", tokens);
+
+    let mut parser = Parser::new(tokens);
+
+    let program = parser.program()?;
+
+    Ok(format!("{:#?}", program))
 }
 
 #[derive(Debug)]

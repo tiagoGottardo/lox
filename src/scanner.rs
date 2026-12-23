@@ -8,7 +8,7 @@ pub struct Scanner<'a> {
     pos: usize,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone, PartialEq)]
 pub enum TokenKind {
     LeftParen,
     RightParen,
@@ -52,7 +52,53 @@ pub enum TokenKind {
     // TODO: Create // and /* comments
 }
 
-#[derive(Debug)]
+impl TokenKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TokenKind::LeftParen => "(",
+            TokenKind::RightParen => ")",
+            TokenKind::LeftBrace => "{",
+            TokenKind::RightBrace => "}",
+            TokenKind::Comma => ",",
+            TokenKind::Dot => ".",
+            TokenKind::Minus => "-",
+            TokenKind::Plus => "+",
+            TokenKind::Semicolon => ";",
+            TokenKind::Slash => "/",
+            TokenKind::Star => "*",
+            TokenKind::Bang => "!",
+            TokenKind::BangEqual => "!=",
+            TokenKind::Equal => "=",
+            TokenKind::EqualEqual => "==",
+            TokenKind::Greater => ">=",
+            TokenKind::GreaterEqual => ">=",
+            TokenKind::Less => "<",
+            TokenKind::LessEqual => "<=",
+            TokenKind::Identifier => "Identifier",
+            TokenKind::String => "String",
+            TokenKind::Number => "Number",
+            TokenKind::Bool => "Bool",
+            TokenKind::And => "and",
+            TokenKind::Class => "class",
+            TokenKind::Else => "else",
+            TokenKind::Fun => "fun",
+            TokenKind::For => "for",
+            TokenKind::If => "if",
+            TokenKind::Nil => "nil",
+            TokenKind::Or => "or",
+            TokenKind::Print => "print",
+            TokenKind::Return => "return",
+            TokenKind::Super => "super",
+            TokenKind::This => "this",
+            TokenKind::Var => "var",
+            TokenKind::While => "while",
+            TokenKind::Eof => "eof",
+            TokenKind::Nothing => "Nothing",
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub enum Literal {
     String(String),
     Number(f64),
@@ -61,11 +107,23 @@ pub enum Literal {
 
 #[derive(Debug)]
 pub struct Token {
-    kind: TokenKind,
-    lexeme: String,
-    literal: Option<Literal>,
-    line: usize,
-    pos: usize,
+    pub kind: TokenKind,
+    pub lexeme: String,
+    pub literal: Option<Literal>,
+    pub line: usize,
+    pub pos: usize,
+}
+
+impl Token {
+    pub fn eof() -> Self {
+        Self {
+            kind: TokenKind::Eof,
+            lexeme: String::new(),
+            literal: None,
+            line: 0,
+            pos: 0,
+        }
+    }
 }
 
 const EOF: char = '\0';
