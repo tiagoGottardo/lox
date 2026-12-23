@@ -3,9 +3,11 @@ use std::env::args;
 use std::fs;
 use std::io::{self, Write};
 
+use crate::exec::Program;
 use crate::parser::Parser;
 use crate::scanner::Scanner;
 
+mod exec;
 mod parser;
 mod scanner;
 
@@ -32,7 +34,7 @@ fn cli() -> Result<(), LoxError> {
 fn run_file(file_path: &str) -> Result<(), LoxError> {
     let file_content = fs::read_to_string(file_path)?;
 
-    println!("{}", run(file_content)?);
+    run(file_content)?;
 
     Ok(())
 }
@@ -51,24 +53,29 @@ fn run_repl() -> Result<(), LoxError> {
         }
 
         match run(line.to_owned()) {
-            Ok(output) => println!("{output}"),
+            Ok(()) => {}
             Err(err) => eprintln!("{err}"),
         }
     }
 }
 
-fn run(input: String) -> Result<String, LoxError> {
+fn run(input: String) -> Result<(), LoxError> {
     let mut scanner = Scanner::new(&input);
 
     let tokens = scanner.scan_tokens()?;
 
-    // println!("{:#?}", tokens);
-
     let mut parser = Parser::new(tokens);
 
-    let program = parser.program()?;
+    let ast = parser.ast()?;
 
-    Ok(format!("{:#?}", program))
+    let mut program = Program::new();
+
+    // dbg!(&ast);
+    // dbg!(&program);
+
+    program.interpret(&ast)?;
+
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -76,6 +83,7 @@ enum LoxError {
     Io(io::Error),
     Cli,
     Syntax(usize, usize, String),
+    Runtime(String),
 }
 
 impl From<io::Error> for LoxError {
@@ -89,7 +97,8 @@ impl fmt::Display for LoxError {
         match self {
             Self::Io(err) => write!(f, "I/O error: {err}"),
             Self::Cli => write!(f, "Incorrect command. Check \"lox help\"."),
-            Self::Syntax(line, pos, msg) => write!(f, "Error on ({line}:{pos}): {msg}"),
+            Self::Syntax(line, pos, msg) => write!(f, "Syntax error on ({line}:{pos}): {msg}"),
+            Self::Runtime(msg) => write!(f, "Runtime error: {msg}"),
         }
     }
 }

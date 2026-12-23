@@ -27,23 +27,23 @@ pub struct FunctionDeclaration {
 
 #[derive(Debug)]
 pub struct ForStmt {
-    initializer: Option<Box<Declaration>>,
-    condition: Option<Expr>,
-    increment: Option<Expr>,
-    stmt: Box<Stmt>,
+    pub initializer: Option<Box<Declaration>>,
+    pub condition: Option<Expr>,
+    pub increment: Option<Expr>,
+    pub stmt: Box<Stmt>,
 }
 
 #[derive(Debug)]
 pub struct IfStmt {
-    expression: Box<Expr>,
-    then_stmt: Box<Stmt>,
-    else_stmt: Option<Box<Stmt>>,
+    pub expression: Box<Expr>,
+    pub then_stmt: Box<Stmt>,
+    pub else_stmt: Option<Box<Stmt>>,
 }
 
 #[derive(Debug)]
 pub struct WhileStmt {
-    expression: Expr,
-    stmt: Box<Stmt>,
+    pub expression: Expr,
+    pub stmt: Box<Stmt>,
 }
 
 #[derive(Debug)]
@@ -59,8 +59,8 @@ pub enum Stmt {
 
 #[derive(Debug)]
 pub struct Variable {
-    id: String,
-    value: Option<Expr>,
+    pub id: String,
+    pub value: Option<Expr>,
 }
 
 #[derive(Debug)]
@@ -107,9 +107,6 @@ pub enum Expr {
 }
 
 #[derive(Debug)]
-pub struct Program(Vec<Declaration>);
-
-#[derive(Debug)]
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
@@ -151,18 +148,18 @@ impl Parser {
         ))
     }
 
-    pub fn program(&mut self) -> Result<Program, LoxError> {
+    pub fn ast(&mut self) -> Result<Vec<Declaration>, LoxError> {
         let mut result = Vec::new();
 
         if self.tokens.len() == 0 {
-            return Ok(Program(result));
+            return Ok(result);
         }
 
         while let Some(decl) = self.declaration()? {
             result.push(decl)
         }
 
-        Ok(Program(result))
+        Ok(result)
     }
 
     fn declaration(&mut self) -> Result<Option<Declaration>, LoxError> {
@@ -195,7 +192,6 @@ impl Parser {
         let mut result = Vec::new();
 
         self.consume(TokenKind::LeftBrace)?;
-        self.consume(TokenKind::RightBrace)?;
 
         loop {
             if let TokenKind::RightBrace = self.peek().kind {
@@ -284,10 +280,12 @@ impl Parser {
 
         let initializer = match self.peek().kind {
             TokenKind::Var => Some(Box::new(Declaration::Variable(self.var_declaration()?))),
-            TokenKind::Semicolon => None,
+            TokenKind::Semicolon => {
+                self.consume(TokenKind::Semicolon)?;
+                None
+            }
             _ => Some(Box::new(Declaration::Stmt(Stmt::Expr(self.expr()?)))),
         };
-        self.consume(TokenKind::Semicolon)?;
 
         let condition = match self.peek().kind {
             TokenKind::Semicolon => None,
