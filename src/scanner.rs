@@ -114,18 +114,6 @@ pub struct Token {
     pub pos: usize,
 }
 
-impl Token {
-    pub fn eof() -> Self {
-        Self {
-            kind: TokenKind::Eof,
-            lexeme: String::new(),
-            literal: None,
-            line: 0,
-            pos: 0,
-        }
-    }
-}
-
 const EOF: char = '\0';
 
 impl<'a> Scanner<'a> {

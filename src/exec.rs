@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use crate::{
     LoxError,
-    parser::{Declaration, Expr, ForStmt, IfStmt, Stmt, Variable, WhileStmt},
+    parser::{Declaration, Expr, ForStmt, FunctionDeclaration, IfStmt, Stmt, Variable, WhileStmt},
     scanner::TokenKind,
 };
 
@@ -12,12 +12,37 @@ pub struct Program {
     scopes: Vec<HashMap<String, Value>>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Value {
     Bool(bool),
     String(String),
     Number(f64),
     Nil,
+    Function(Function),
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            (Self::String(a), Self::String(b)) => a == b,
+            (Self::Number(a), Self::Number(b)) => a == b,
+            (Self::Nil, Self::Nil) => true,
+            (Self::Function { .. }, Self::Function { .. }) => false,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Function {
+    params: Vec<String>,
+    block: Vec<Declaration>,
+}
+
+pub enum Flow {
+    Continue,
+    Return(Value),
 }
 
 impl fmt::Display for Value {
@@ -27,6 +52,7 @@ impl fmt::Display for Value {
             Self::String(v) => write!(f, "{v}"),
             Self::Number(v) => write!(f, "{v}"),
             Self::Nil => write!(f, "nil"),
+            Self::Function { .. } => write!(f, "Function"),
         }
     }
 }
@@ -71,7 +97,18 @@ impl Program {
         Ok(())
     }
 
-    fn execute_declaration(&mut self, declaration: &Declaration) -> Result<(), LoxError> {
+    pub fn interpret_function(&mut self, ast: &Vec<Declaration>) -> Result<Flow, LoxError> {
+        for decl in ast.iter() {
+            match self.execute_declaration(decl)? {
+                Flow::Continue => {}
+                ret @ Flow::Return(_) => return Ok(ret),
+            }
+        }
+
+        Ok(Flow::Return(Value::Nil))
+    }
+
+    fn execute_declaration(&mut self, declaration: &Declaration) -> Result<Flow, LoxError> {
         match declaration {
             Declaration::Variable(Variable { id, value }) => {
                 let value = if let Some(expr) = value {
@@ -82,21 +119,35 @@ impl Program {
 
                 self.new_variable(id, value.clone());
             }
-            Declaration::Stmt(stmt) => self.execute_stmt(stmt)?,
+            Declaration::Stmt(stmt) => match self.execute_stmt(stmt)? {
+                Flow::Continue => {}
+                ret @ Flow::Return(_) => return Ok(ret),
+            },
+            Declaration::Function(FunctionDeclaration {
+                name,
+                params,
+                block,
+            }) => {
+                self.new_variable(
+                    name,
+                    Value::Function(Function {
+                        params: params.clone(),
+                        block: block.clone(),
+                    }),
+                );
+            }
             _ => {}
         }
 
-        Ok(())
+        Ok(Flow::Continue)
     }
 
-    fn execute_stmt(&mut self, stmt: &Stmt) -> Result<(), LoxError> {
+    fn execute_stmt(&mut self, stmt: &Stmt) -> Result<Flow, LoxError> {
         match stmt {
             Stmt::Expr(expr) => {
                 self.eval_expr(expr)?;
             }
-            Stmt::Print(expr) => {
-                println!("{}", self.eval_expr(expr)?);
-            }
+            Stmt::Print(expr) => println!("{}", self.eval_expr(expr)?),
             Stmt::For(ForStmt {
                 initializer,
                 condition,
@@ -119,7 +170,9 @@ impl Program {
                     };
 
                     if condition {
-                        self.execute_stmt(stmt)?;
+                        if let ret @ Flow::Return(_) = self.execute_stmt(stmt)? {
+                            return Ok(ret);
+                        }
                     } else {
                         break;
                     }
@@ -143,12 +196,21 @@ impl Program {
                 };
 
                 if condition {
-                    self.execute_stmt(then_stmt)?;
+                    if let ret @ Flow::Return(_) = self.execute_stmt(then_stmt)? {
+                        return Ok(ret);
+                    }
                 } else if let Some(else_stmt) = else_stmt {
-                    self.execute_stmt(else_stmt)?;
+                    if let ret @ Flow::Return(_) = self.execute_stmt(else_stmt)? {
+                        return Ok(ret);
+                    }
                 }
             }
-            Stmt::Return(_) => todo!(),
+            Stmt::Return(expr) => {
+                return match expr {
+                    Some(expr) => Ok(Flow::Return(self.eval_expr(expr)?)),
+                    None => Ok(Flow::Return(Value::Nil)),
+                };
+            }
             Stmt::While(WhileStmt { expression, stmt }) => loop {
                 let condition = if let Value::Bool(c) = self.eval_expr(expression)? {
                     c
@@ -160,18 +222,29 @@ impl Program {
                     break;
                 }
 
-                self.execute_stmt(stmt)?;
+                if let ret @ Flow::Return(_) = self.execute_stmt(stmt)? {
+                    return Ok(ret);
+                }
             },
             Stmt::Block(decls) => {
                 self.scopes.push(HashMap::new());
 
-                self.interpret(decls)?;
+                let result = (|| {
+                    for decl in decls {
+                        if let ret @ Flow::Return(_) = self.execute_declaration(decl)? {
+                            return Ok(ret);
+                        }
+                    }
+                    Ok(Flow::Continue)
+                })();
 
                 self.scopes.pop();
+
+                return result;
             }
         }
 
-        Ok(())
+        Ok(Flow::Continue)
     }
 
     fn eval_expr(&mut self, expr: &Expr) -> Result<Value, LoxError> {
@@ -185,7 +258,32 @@ impl Program {
                 self.set_variable(name, value.clone());
                 value
             }
-            Expr::Call { .. } | Expr::Get { .. } | Expr::This | Expr::Super(_) => Value::Nil, // TODO:Implement these evaluations
+            Expr::Call { callee, arguments } => {
+                if let Value::Function(fun) = self.eval_expr(callee)? {
+                    self.scopes.push(HashMap::new());
+
+                    assert_eq!(fun.params.len(), arguments.len());
+
+                    for (param, arg) in fun.params.iter().zip(arguments.iter()) {
+                        let value = self.eval_expr(arg)?;
+                        self.new_variable(param, value);
+                    }
+
+                    let value = match self.interpret_function(&fun.block)? {
+                        Flow::Continue => Value::Nil,
+                        Flow::Return(val) => val,
+                    };
+
+                    self.scopes.pop();
+
+                    value
+                } else {
+                    return Err(LoxError::Runtime(
+                        "You call a non function value!".to_owned(),
+                    ));
+                }
+            }
+            Expr::Get { .. } | Expr::This | Expr::Super(_) => Value::Nil, // TODO:Implement these evaluations
             Expr::Set { value, .. } => self.eval_expr(value)?,
             Expr::Nil => Value::Nil,
             Expr::Grouping(expr) => self.eval_expr(expr)?,

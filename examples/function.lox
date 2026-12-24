@@ -1,7 +1,1 @@
-fun sum(a, b) {
-  return a + b;
-}
-
-var init = 10;
-
-sum(1, init);
+var i = 0 == 1;

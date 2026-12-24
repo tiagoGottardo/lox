@@ -3,7 +3,7 @@ use crate::{
     scanner::{Literal, Token, TokenKind},
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Declaration {
     Class(ClassDeclaration),
     Function(FunctionDeclaration),
@@ -11,21 +11,21 @@ pub enum Declaration {
     Stmt(Stmt),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ClassDeclaration {
     name: String,
     parent: Option<String>,
     methods: Vec<FunctionDeclaration>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FunctionDeclaration {
-    name: String,
-    params: Vec<String>,
-    block: Vec<Declaration>,
+    pub name: String,
+    pub params: Vec<String>,
+    pub block: Vec<Declaration>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ForStmt {
     pub initializer: Option<Box<Declaration>>,
     pub condition: Option<Expr>,
@@ -33,20 +33,20 @@ pub struct ForStmt {
     pub stmt: Box<Stmt>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct IfStmt {
     pub expression: Box<Expr>,
     pub then_stmt: Box<Stmt>,
     pub else_stmt: Option<Box<Stmt>>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct WhileStmt {
     pub expression: Expr,
     pub stmt: Box<Stmt>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Stmt {
     Expr(Expr),
     Print(Expr),
@@ -57,13 +57,13 @@ pub enum Stmt {
     Block(Vec<Declaration>),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Variable {
     pub id: String,
     pub value: Option<Expr>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Expr {
     Number(f64),
     String(String),
