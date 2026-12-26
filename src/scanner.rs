@@ -49,7 +49,7 @@ pub enum TokenKind {
     While,
     Eof,
     Nothing,
-    // TODO: Create // and /* comments
+    Comment,
 }
 
 impl TokenKind {
@@ -93,6 +93,7 @@ impl TokenKind {
             TokenKind::Var => "var",
             TokenKind::While => "while",
             TokenKind::Eof => "eof",
+            TokenKind::Comment => "comment",
             TokenKind::Nothing => "Nothing",
         }
     }
@@ -168,6 +169,7 @@ impl<'a> Scanner<'a> {
             '-' => self.new_token(TokenKind::Minus, "-", None),
             '+' => self.new_token(TokenKind::Plus, "+", None),
             ';' => self.new_token(TokenKind::Semicolon, ";", None),
+            '/' if self.starts_with("//") || self.starts_with("/*") => self.scan_comment()?,
             '/' => self.new_token(TokenKind::Slash, "/", None),
             '*' => self.new_token(TokenKind::Star, "*", None),
             '!' if self.starts_with("!=") => self.new_token(TokenKind::BangEqual, "!=", None),
@@ -217,7 +219,7 @@ impl<'a> Scanner<'a> {
 
         loop {
             match self.advance_token()? {
-                token if let TokenKind::Nothing = token.kind => {}
+                token if let TokenKind::Nothing | TokenKind::Comment = token.kind => {}
                 token if let TokenKind::Eof = token.kind => {
                     result.push(token);
                     break;
@@ -227,6 +229,32 @@ impl<'a> Scanner<'a> {
         }
 
         Ok(result)
+    }
+
+    fn scan_comment(&self) -> Result<Token, LoxError> {
+        let source = self.chars.as_str();
+
+        let end = if source.starts_with("//") {
+            source.find(['\n', '\0']).unwrap_or(source.len())
+        } else if let Some(body) = source.strip_prefix("/*") {
+            let closing = body.find("*/").ok_or_else(|| {
+                LoxError::Syntax(
+                    self.line,
+                    self.pos,
+                    "Unterminated block comment.".to_owned(),
+                )
+            })?;
+
+            2 + closing + 2
+        } else {
+            return Err(LoxError::Syntax(
+                self.line,
+                self.pos,
+                "Expected a comment.".to_owned(),
+            ));
+        };
+
+        Ok(self.new_token(TokenKind::Comment, &source[..end], None))
     }
 
     fn scan_number(&mut self) -> Result<Token, LoxError> {
